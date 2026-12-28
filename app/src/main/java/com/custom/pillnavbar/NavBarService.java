@@ -5,7 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -70,12 +74,35 @@ public class NavBarService extends AccessibilityService {
 
         FrameLayout root = new FrameLayout(this);
 
+        GradientDrawable pillRim = new GradientDrawable();
+        pillRim.setShape(GradientDrawable.RECTANGLE);
+        float radius = 36f * density;
+        pillRim.setCornerRadii(new float[] {
+            radius, radius,
+            radius, radius,
+            radius, radius,
+            radius, radius
+        });
+        pillRim.setColor(Color.parseColor("#11161A"));
+        pillRim.setStroke((int) (5 * density), Color.parseColor("#4CE04B"));
+        root.setBackground(pillRim);
+        root.setClipToOutline(true);
+
         ImageView bg = new ImageView(this);
         Bitmap bmp = decodeScaledPill(screenWidthPx, barHeightPx);
         if (bmp != null) {
             bg.setImageBitmap(bmp);
         }
         bg.setScaleType(ImageView.ScaleType.FIT_XY);
+
+        ColorMatrix invertAndDarken = new ColorMatrix(new float[] {
+            -1.15f,  0f,     0f,     0f, 235f,
+             0f,    -1.15f,  0f,     0f, 240f,
+             0f,     0f,    -1.15f,  0f, 245f,
+             0f,     0f,     0f,     1f,   0f
+        });
+        bg.setColorFilter(new ColorMatrixColorFilter(invertAndDarken));
+
         root.addView(bg, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
