@@ -125,18 +125,6 @@ public class NavBarService extends AccessibilityService {
             FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        View borderOverlay = new View(this);
-        GradientDrawable greenRim = new GradientDrawable();
-        greenRim.setShape(GradientDrawable.RECTANGLE);
-        greenRim.setCornerRadius(radius);
-        greenRim.setColor(Color.TRANSPARENT);
-        greenRim.setStroke((int) (5 * density), Color.parseColor("#4CE04B"));
-        borderOverlay.setBackground(greenRim);
-        root.addView(borderOverlay, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ));
-
         LinearLayout touchRow = new LinearLayout(this);
         touchRow.setOrientation(LinearLayout.HORIZONTAL);
 
