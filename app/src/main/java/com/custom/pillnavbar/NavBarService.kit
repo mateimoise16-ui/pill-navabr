@@ -2,7 +2,11 @@ package com.custom.pillnavbar
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -11,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Toast
 
 class NavBarService : AccessibilityService() {
 
@@ -19,15 +24,25 @@ class NavBarService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        Handler(Looper.getMainLooper()).post { showBar() }
+    }
+
+    private fun showBar() {
         if (barRoot != null) return
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val density = resources.displayMetrics.density
-        val barWidthPx = (310 * density).toInt()
-        val barHeightPx = (64 * density).toInt()
-        val bottomMarginPx = (10 * density).toInt()
+        val barWidthPx = (320 * density).toInt()
+        val barHeightPx = (68 * density).toInt()
+        val bottomMarginPx = (24 * density).toInt()
 
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 34 * density
+                setStroke((1 * density).toInt(), Color.parseColor("#6676FF03"))
+            }
+        }
 
         val bg = ImageView(this).apply {
             setImageResource(R.drawable.navbar_pill)
@@ -79,15 +94,19 @@ class NavBarService : AccessibilityService() {
             barHeightPx,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = bottomMarginPx
         }
 
-        barRoot = root
-        windowManager?.addView(root, params)
+        runCatching {
+            windowManager?.addView(root, params)
+            barRoot = root
+        }.onFailure { err ->
+            Toast.makeText(this, "Pill overlay error: ${err.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun openSearch() {
