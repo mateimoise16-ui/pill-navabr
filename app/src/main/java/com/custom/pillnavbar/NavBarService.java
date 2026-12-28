@@ -1,0 +1,160 @@
+package com.custom.pillnavbar;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.PixelFormat;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+
+public class NavBarService extends AccessibilityService {
+
+    private WindowManager windowManager;
+    private View barRoot;
+
+    @Override
+    public void onServiceConnected() {
+        super.onServiceConnected();
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    showBar();
+                } catch (Throwable t) {
+                    Toast.makeText(
+                        getApplicationContext(),
+                        "Pill error: " + t.getClass().getSimpleName() + ": " + t.getMessage(),
+                        Toast.LENGTH_LONG
+                    ).show();
+                }
+            }
+        });
+    }
+
+    private Bitmap decodeScaledPill(int reqWidth, int reqHeight) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeResource(getResources(), R.drawable.navbar_pill, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+        int sample = 1;
+        while (bounds.outWidth / (sample * 2) >= reqWidth
+                && bounds.outHeight / (sample * 2) >= reqHeight) {
+            sample *= 2;
+        }
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        return BitmapFactory.decodeResource(getResources(), R.drawable.navbar_pill, opts);
+    }
+
+    private void showBar() {
+        if (barRoot != null) return;
+
+        windowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+        float density = getResources().getDisplayMetrics().density;
+        int barWidthPx = (int) (320 * density);
+        int barHeightPx = (int) (68 * density);
+        int bottomMarginPx = (14 * density);
+
+        FrameLayout root = new FrameLayout(this);
+
+        ImageView bg = new ImageView(this);
+        Bitmap bmp = decodeScaledPill(barWidthPx, barHeightPx);
+        if (bmp != null) {
+            bg.setImageBitmap(bmp);
+        }
+        bg.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        root.addView(bg, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        LinearLayout touchRow = new LinearLayout(this);
+        touchRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        for (int i = 0; i < 4; i++) {
+            final int index = i;
+            View zone = new View(this);
+            zone.setClickable(true);
+            zone.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    if (index == 0) {
+                        performGlobalAction(GLOBAL_ACTION_HOME);
+                    } else if (index == 1) {
+                        performGlobalAction(GLOBAL_ACTION_RECENTS);
+                    } else if (index == 2) {
+                        openSearch();
+                    } else {
+                        performGlobalAction(GLOBAL_ACTION_BACK);
+                    }
+                }
+            });
+            touchRow.addView(zone, new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                1f
+            ));
+        }
+
+        root.addView(touchRow, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+            barWidthPx,
+            barHeightPx,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        );
+        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        params.y = bottomMarginPx;
+
+        windowManager.addView(root, params);
+        barRoot = root;
+    }
+
+    private void openSearch() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_WEB_SEARCH);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {}
+
+    @Override
+    public void onInterrupt() {}
+
+    @Override
+    public void onDestroy() {
+        if (barRoot != null && windowManager != null) {
+            try {
+                windowManager.removeView(barRoot);
+            } catch (Throwable ignored) {
+            }
+        }
+        barRoot = null;
+        super.onDestroy();
+    }
+}
