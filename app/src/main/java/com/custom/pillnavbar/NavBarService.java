@@ -1,4 +1,66 @@
-private void showBar() {
+package com.custom.pillnavbar;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.PixelFormat;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+
+public class NavBarService extends AccessibilityService {
+
+    private WindowManager windowManager;
+    private View barRoot;
+
+    @Override
+    public void onServiceConnected() {
+        super.onServiceConnected();
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    showBar();
+                } catch (Throwable t) {
+                    Toast.makeText(
+                        getApplicationContext(),
+                        "Pill error: " + t.getClass().getSimpleName() + ": " + t.getMessage(),
+                        Toast.LENGTH_LONG
+                    ).show();
+                }
+            }
+        });
+    }
+
+    private Bitmap decodeScaledPill(int reqWidth, int reqHeight) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeResource(getResources(), R.drawable.navbar_pill, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+        int sample = 1;
+        while (bounds.outWidth / (sample * 2) >= reqWidth
+                && bounds.outHeight / (sample * 2) >= reqHeight) {
+            sample *= 2;
+        }
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        return BitmapFactory.decodeResource(getResources(), R.drawable.navbar_pill, opts);
+    }
+
+    private void showBar() {
         if (barRoot != null) return;
 
         windowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
@@ -68,3 +130,31 @@ private void showBar() {
         windowManager.addView(root, params);
         barRoot = root;
     }
+
+    private void openSearch() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_WEB_SEARCH);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {}
+
+    @Override
+    public void onInterrupt() {}
+
+    @Override
+    public void onDestroy() {
+        if (barRoot != null && windowManager != null) {
+            try {
+                windowManager.removeView(barRoot);
+            } catch (Throwable ignored) {
+            }
+        }
+        barRoot = null;
+        super.onDestroy();
+    }
+}
