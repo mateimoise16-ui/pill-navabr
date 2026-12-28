@@ -1,8 +1,6 @@
 package com.custom.pillnavbar
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -21,44 +19,36 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Toast
 
 class NavBarService : AccessibilityService() {
 
     private var windowManager: WindowManager? = null
     private var barRoot: View? = null
 
-    override fun onCreate() {
-        val prev = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            val msg = Log.getStackTraceString(throwable)
-            try {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("PillCrash", msg))
-            } catch (_: Throwable) {
-            }
-            prev?.uncaughtException(thread, throwable)
+    private fun logStatus(msg: String) {
+        try {
+            val prefs = getSharedPreferences("pill_debug", Context.MODE_PRIVATE)
+            val old = prefs.getString("last_error", "") ?: ""
+            val updated = if (old.startsWith("No crash")) msg else "$old\n$msg"
+            prefs.edit().putString("last_error", updated).commit()
+        } catch (_: Throwable) {
         }
+    }
+
+    override fun onCreate() {
         super.onCreate()
+        logStatus("1. onCreate ran")
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        logStatus("2. onServiceConnected ran")
         Handler(Looper.getMainLooper()).post {
             try {
                 showBar()
+                logStatus("4. addView succeeded")
             } catch (t: Throwable) {
-                val msg = Log.getStackTraceString(t)
-                try {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("PillCrash", msg))
-                } catch (_: Throwable) {
-                }
-                Toast.makeText(
-                    applicationContext,
-                    "${t.javaClass.simpleName}: ${t.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+                logStatus("ERR: ${Log.getStackTraceString(t)}")
             }
         }
     }
@@ -67,6 +57,7 @@ class NavBarService : AccessibilityService() {
         val bounds = BitmapFactory.Options()
         bounds.inJustDecodeBounds = true
         BitmapFactory.decodeResource(resources, R.drawable.navbar_pill, bounds)
+        logStatus("3. PNG bounds = ${bounds.outWidth}x${bounds.outHeight}")
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         var sample = 1
@@ -89,15 +80,15 @@ class NavBarService : AccessibilityService() {
         windowManager = wm
         val density = resources.displayMetrics.density
         val barWidthPx = (320 * density).toInt()
-        val barHeightPx = (68 * density).toInt()
-        val bottomMarginPx = (24 * density).toInt()
+        val barHeightPx = (72 * density).toInt()
 
         val root = FrameLayout(this)
-        val outline = GradientDrawable()
-        outline.shape = GradientDrawable.RECTANGLE
-        outline.cornerRadius = 34f * density
-        outline.setStroke((1 * density).toInt(), Color.parseColor("#6676FF03"))
-        root.background = outline
+        val frame = GradientDrawable()
+        frame.shape = GradientDrawable.RECTANGLE
+        frame.cornerRadius = 36f * density
+        frame.setColor(Color.parseColor("#CC000000"))
+        frame.setStroke((2 * density).toInt(), Color.parseColor("#76FF03"))
+        root.background = frame
 
         val bg = ImageView(this)
         val bmp = decodeScaledPill(barWidthPx, barHeightPx)
@@ -150,8 +141,8 @@ class NavBarService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         )
-        params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        params.y = bottomMarginPx
+        params.gravity = Gravity.CENTER
+        params.y = (220 * density).toInt()
 
         wm.addView(root, params)
         barRoot = root
