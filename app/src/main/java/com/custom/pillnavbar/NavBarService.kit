@@ -1,6 +1,9 @@
 package com.custom.pillnavbar
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,6 +12,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -24,15 +28,35 @@ class NavBarService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var barRoot: View? = null
 
+    override fun onCreate() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            val msg = Log.getStackTraceString(throwable)
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("PillCrash", msg))
+            } catch (_: Throwable) {
+            }
+            prev?.uncaughtException(thread, throwable)
+        }
+        super.onCreate()
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         Handler(Looper.getMainLooper()).post {
             try {
                 showBar()
             } catch (t: Throwable) {
+                val msg = Log.getStackTraceString(t)
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("PillCrash", msg))
+                } catch (_: Throwable) {
+                }
                 Toast.makeText(
-                    this,
-                    "Pill error: ${t.javaClass.simpleName}: ${t.message}",
+                    applicationContext,
+                    "${t.javaClass.simpleName}: ${t.message}",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -40,7 +64,8 @@ class NavBarService : AccessibilityService() {
     }
 
     private fun decodeScaledPill(reqWidth: Int, reqHeight: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val bounds = BitmapFactory.Options()
+        bounds.inJustDecodeBounds = true
         BitmapFactory.decodeResource(resources, R.drawable.navbar_pill, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
@@ -51,37 +76,35 @@ class NavBarService : AccessibilityService() {
             sample *= 2
         }
 
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
+        val decodeOpts = BitmapFactory.Options()
+        decodeOpts.inSampleSize = sample
+        decodeOpts.inPreferredConfig = Bitmap.Config.ARGB_8888
         return BitmapFactory.decodeResource(resources, R.drawable.navbar_pill, decodeOpts)
     }
 
     private fun showBar() {
         if (barRoot != null) return
 
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        windowManager = wm
         val density = resources.displayMetrics.density
         val barWidthPx = (320 * density).toInt()
         val barHeightPx = (68 * density).toInt()
         val bottomMarginPx = (24 * density).toInt()
 
-        val root = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 34 * density
-                setStroke((1 * density).toInt(), Color.parseColor("#6676FF03"))
-            }
-        }
+        val root = FrameLayout(this)
+        val outline = GradientDrawable()
+        outline.shape = GradientDrawable.RECTANGLE
+        outline.cornerRadius = 34f * density
+        outline.setStroke((1 * density).toInt(), Color.parseColor("#6676FF03"))
+        root.background = outline
 
-        val bg = ImageView(this).apply {
-            val bmp = decodeScaledPill(barWidthPx, barHeightPx)
-            if (bmp != null) {
-                setImageBitmap(bmp)
-            }
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        val bg = ImageView(this)
+        val bmp = decodeScaledPill(barWidthPx, barHeightPx)
+        if (bmp != null) {
+            bg.setImageBitmap(bmp)
         }
+        bg.scaleType = ImageView.ScaleType.FIT_CENTER
         root.addView(
             bg,
             FrameLayout.LayoutParams(
@@ -90,23 +113,19 @@ class NavBarService : AccessibilityService() {
             )
         )
 
-        val touchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
+        val touchRow = LinearLayout(this)
+        touchRow.orientation = LinearLayout.HORIZONTAL
 
-        val actions: List<() -> Unit> = listOf(
-            { performGlobalAction(GLOBAL_ACTION_HOME) },
-            { performGlobalAction(GLOBAL_ACTION_RECENTS) },
-            { openSearch() },
-            { performGlobalAction(GLOBAL_ACTION_BACK) }
-        )
-
-        actions.forEach { action ->
-            val zone = View(this).apply {
-                isClickable = true
-                setOnClickListener {
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    action()
+        for (i in 0 until 4) {
+            val zone = View(this)
+            zone.isClickable = true
+            zone.setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                when (i) {
+                    0 -> performGlobalAction(GLOBAL_ACTION_HOME)
+                    1 -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+                    2 -> openSearch()
+                    3 -> performGlobalAction(GLOBAL_ACTION_BACK)
                 }
             }
             touchRow.addView(
@@ -130,20 +149,21 @@ class NavBarService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = bottomMarginPx
-        }
+        )
+        params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        params.y = bottomMarginPx
 
-        windowManager?.addView(root, params)
+        wm.addView(root, params)
         barRoot = root
     }
 
     private fun openSearch() {
-        val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            val intent = Intent(Intent.ACTION_WEB_SEARCH)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Throwable) {
         }
-        runCatching { startActivity(intent) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -151,7 +171,13 @@ class NavBarService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
-        barRoot?.let { runCatching { windowManager?.removeView(it) } }
+        val view = barRoot
+        if (view != null) {
+            try {
+                windowManager?.removeView(view)
+            } catch (_: Throwable) {
+            }
+        }
         barRoot = null
         super.onDestroy()
     }
