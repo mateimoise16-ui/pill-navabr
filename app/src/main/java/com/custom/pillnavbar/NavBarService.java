@@ -6,8 +6,6 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -46,7 +44,7 @@ public class NavBarService extends AccessibilityService {
         });
     }
 
-    private Bitmap decodeScaledPill(int reqWidth, int reqHeight) {
+    private Bitmap decodeBlackAndWhitePill(int reqWidth, int reqHeight) {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeResource(getResources(), R.drawable.navbar_pill, bounds);
@@ -61,7 +59,41 @@ public class NavBarService extends AccessibilityService {
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inSampleSize = sample;
         opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        return BitmapFactory.decodeResource(getResources(), R.drawable.navbar_pill, opts);
+        opts.inMutable = true;
+        Bitmap src = BitmapFactory.decodeResource(getResources(), R.drawable.navbar_pill, opts);
+        if (src == null) return null;
+
+        Bitmap bmp = src.isMutable() ? src : src.copy(Bitmap.Config.ARGB_8888, true);
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        int[] pixels = new int[w * h];
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
+
+        int pillBlack = Color.parseColor("#11161A");
+        for (int i = 0; i < pixels.length; i++) {
+            int c = pixels[i];
+            int a = Color.alpha(c);
+            if (a < 20) {
+                pixels[i] = Color.TRANSPARENT;
+                continue;
+            }
+            int r = Color.red(c);
+            int g = Color.green(c);
+            int b = Color.blue(c);
+            int max = Math.max(r, Math.max(g, b));
+            int min = Math.min(r, Math.min(g, b));
+            int sat = max - min;
+            int lum = (r + g + b) / 3;
+
+            if (lum > 125 && sat < 35) {
+                pixels[i] = Color.argb(a, 255, 255, 255);
+            } else {
+                pixels[i] = Color.argb(a, Color.red(pillBlack), Color.green(pillBlack), Color.blue(pillBlack));
+            }
+        }
+
+        bmp.setPixels(pixels, 0, w, 0, 0, w, h);
+        return bmp;
     }
 
     private void showBar() {
@@ -71,39 +103,36 @@ public class NavBarService extends AccessibilityService {
         float density = getResources().getDisplayMetrics().density;
         int screenWidthPx = getResources().getDisplayMetrics().widthPixels;
         int barHeightPx = (int) (72 * density);
+        float radius = 36f * density;
 
         FrameLayout root = new FrameLayout(this);
 
-        GradientDrawable pillRim = new GradientDrawable();
-        pillRim.setShape(GradientDrawable.RECTANGLE);
-        float radius = 36f * density;
-        pillRim.setCornerRadii(new float[] {
-            radius, radius,
-            radius, radius,
-            radius, radius,
-            radius, radius
-        });
-        pillRim.setColor(Color.parseColor("#11161A"));
-        pillRim.setStroke((int) (5 * density), Color.parseColor("#4CE04B"));
-        root.setBackground(pillRim);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setShape(GradientDrawable.RECTANGLE);
+        pillBg.setCornerRadius(radius);
+        pillBg.setColor(Color.parseColor("#11161A"));
+        root.setBackground(pillBg);
         root.setClipToOutline(true);
 
         ImageView bg = new ImageView(this);
-        Bitmap bmp = decodeScaledPill(screenWidthPx, barHeightPx);
+        Bitmap bmp = decodeBlackAndWhitePill(screenWidthPx, barHeightPx);
         if (bmp != null) {
             bg.setImageBitmap(bmp);
         }
         bg.setScaleType(ImageView.ScaleType.FIT_XY);
-
-        ColorMatrix invertAndDarken = new ColorMatrix(new float[] {
-            -1.15f,  0f,     0f,     0f, 235f,
-             0f,    -1.15f,  0f,     0f, 240f,
-             0f,     0f,    -1.15f,  0f, 245f,
-             0f,     0f,     0f,     1f,   0f
-        });
-        bg.setColorFilter(new ColorMatrixColorFilter(invertAndDarken));
-
         root.addView(bg, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        View borderOverlay = new View(this);
+        GradientDrawable greenRim = new GradientDrawable();
+        greenRim.setShape(GradientDrawable.RECTANGLE);
+        greenRim.setCornerRadius(radius);
+        greenRim.setColor(Color.TRANSPARENT);
+        greenRim.setStroke((int) (5 * density), Color.parseColor("#4CE04B"));
+        borderOverlay.setBackground(greenRim);
+        root.addView(borderOverlay, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ));
