@@ -2,6 +2,8 @@ package com.custom.pillnavbar
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -24,7 +26,36 @@ class NavBarService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        Handler(Looper.getMainLooper()).post { showBar() }
+        Handler(Looper.getMainLooper()).post {
+            try {
+                showBar()
+            } catch (t: Throwable) {
+                Toast.makeText(
+                    this,
+                    "Pill error: ${t.javaClass.simpleName}: ${t.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun decodeScaledPill(reqWidth: Int, reqHeight: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeResource(resources, R.drawable.navbar_pill, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= reqWidth &&
+            bounds.outHeight / (sample * 2) >= reqHeight
+        ) {
+            sample *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeResource(resources, R.drawable.navbar_pill, decodeOpts)
     }
 
     private fun showBar() {
@@ -45,7 +76,10 @@ class NavBarService : AccessibilityService() {
         }
 
         val bg = ImageView(this).apply {
-            setImageResource(R.drawable.navbar_pill)
+            val bmp = decodeScaledPill(barWidthPx, barHeightPx)
+            if (bmp != null) {
+                setImageBitmap(bmp)
+            }
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         root.addView(
@@ -101,12 +135,8 @@ class NavBarService : AccessibilityService() {
             y = bottomMarginPx
         }
 
-        runCatching {
-            windowManager?.addView(root, params)
-            barRoot = root
-        }.onFailure { err ->
-            Toast.makeText(this, "Pill overlay error: ${err.message}", Toast.LENGTH_LONG).show()
-        }
+        windowManager?.addView(root, params)
+        barRoot = root
     }
 
     private fun openSearch() {
