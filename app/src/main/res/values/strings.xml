@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_desc">Displays your custom floating pill navigation bar and runs Home, Recents, Search, and Back actions.</string>
+</resources>
