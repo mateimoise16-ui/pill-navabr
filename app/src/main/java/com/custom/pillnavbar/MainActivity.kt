@@ -18,31 +18,24 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val sb = StringBuilder()
-        val prefs = getSharedPreferences("pill_debug", MODE_PRIVATE)
-        sb.append("Saved log:\n")
-        sb.append(prefs.getString("last_error", "none"))
-        sb.append("\n\nOS Exit Reasons:\n")
+        try {
+            val prefs = getSharedPreferences("pill_debug", Context.MODE_PRIVATE)
+            sb.append("Saved log:\n")
+            sb.append(prefs.getString("last_error", "none"))
+            sb.append("\n\nExit Reasons:\n")
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val reasons = am.getHistoricalProcessExitReasons(packageName, 0, 5)
-                if (reasons.isEmpty()) {
-                    sb.append("No recorded exits yet.")
-                } else {
-                    for (r in reasons) {
-                        sb.append("reason=${r.reason} status=${r.status} desc=${r.description}\n")
-                        val trace = r.traceInputStream?.bufferedReader()?.use { it.readText() }
-                        if (!trace.isNullOrBlank()) {
-                            sb.append(trace.take(1500))
-                            sb.append("\n")
-                        }
-                        sb.append("---\n")
-                    }
+                val list = am.getHistoricalProcessExitReasons(packageName, 0, 5)
+                for (item in list) {
+                    sb.append("reason=").append(item.reason)
+                        .append(" status=").append(item.status)
+                        .append(" desc=").append(item.description)
+                        .append("\n")
                 }
-            } catch (t: Throwable) {
-                sb.append("Failed to read exit reasons: ${t.message}")
             }
+        } catch (t: Throwable) {
+            sb.append("Caught: ").append(t.javaClass.name).append(": ").append(t.message)
         }
 
         val layout = LinearLayout(this)
@@ -51,9 +44,9 @@ class MainActivity : Activity() {
         layout.setPadding(40, 180, 40, 60)
 
         val title = TextView(this)
-        title.text = "Pill Nav Bar Diagnostics"
+        title.text = "Pill Nav Bar Safe Mode"
         title.textSize = 20f
-        title.setTextColor(Color.parseColor("#76FF03"))
+        title.setTextColor(Color.GREEN)
         layout.addView(title)
 
         val btn = Button(this)
@@ -65,7 +58,7 @@ class MainActivity : Activity() {
 
         val logView = TextView(this)
         logView.text = sb.toString()
-        logView.textSize = 12f
+        logView.textSize = 13f
         logView.setTextColor(Color.WHITE)
         logView.setTextIsSelectable(true)
         layout.addView(logView)
