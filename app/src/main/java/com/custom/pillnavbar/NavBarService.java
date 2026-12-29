@@ -102,8 +102,8 @@ public class NavBarService extends AccessibilityService {
         windowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         float density = getResources().getDisplayMetrics().density;
         int screenWidthPx = getResources().getDisplayMetrics().widthPixels;
-        int barHeightPx = (int) (72 * density);
-        float radius = 36f * density;
+        int barHeightPx = (int) (44 * density);
+        float radius = 22f * density;
 
         FrameLayout root = new FrameLayout(this);
 
