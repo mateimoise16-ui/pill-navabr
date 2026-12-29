@@ -115,11 +115,11 @@ public class NavBarService extends AccessibilityService {
         root.setClipToOutline(true);
 
         ImageView bg = new ImageView(this);
-        Bitmap bmp = decodeBlackAndWhitePill(screenWidthPx, barHeightPx);
+        Bitmap bmp = decodeBlackAndWhitePill(screenWidthPx, (int) (72 * density));
         if (bmp != null) {
             bg.setImageBitmap(bmp);
         }
-        bg.setScaleType(ImageView.ScaleType.FIT_XY);
+        bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(bg, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
